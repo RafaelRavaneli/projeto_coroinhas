@@ -6,9 +6,10 @@ import secrets
 from datetime import datetime, timedelta
 from zoneinfo import ZoneInfo
 import re
-from flask import Flask, abort, flash, redirect, render_template, request, session, url_for
+from flask import Flask, Response, abort, flash, redirect, render_template, request, session, url_for
 from werkzeug.security import check_password_hash
 from firestore_repository import FirestoreRepository
+import lembretes
 from conflitos import (
     HORARIO_ESPECIFICO,
     conflitos_da_escala,
@@ -112,6 +113,8 @@ def reset_firestore_request_cache():
 def require_login_and_csrf():
     if request.endpoint == 'static':
         return
+    if request.endpoint == 'lembrete_diario':
+        return  # protegida pelo CRON_SECRET, não pelo login
     if not app.config['APP_USERNAME'] or not app.config['APP_PASSWORD_HASH']:
         abort(503, description='Configure APP_USERNAME e APP_PASSWORD_HASH antes de usar o sistema.')
     if request.endpoint != 'login' and not session.get('authenticated'):
@@ -699,6 +702,44 @@ def calcular_conflitos(missas):
             if motivos:
                 por_missa_ajudante[missa.id] = motivos
     return por_escala, por_missa_ajudante, len(por_escala) + len(por_missa_ajudante)
+
+
+@app.route('/tarefas/lembrete-diario')
+def lembrete_diario():
+    """Envia por e-mail a escala do dia seguinte. Chamada pela Vercel (Cron Jobs).
+
+    A Vercel envia o cabeçalho `Authorization: Bearer <CRON_SECRET>`. Com ?previa=1
+    devolve o texto sem enviar, para conferir.
+    """
+    segredo = os.environ.get('CRON_SECRET', '')
+    recebido = request.headers.get('Authorization', '')
+    if not segredo or not hmac.compare_digest(recebido.encode('utf-8'), f'Bearer {segredo}'.encode('utf-8')):
+        abort(401)
+
+    amanha = agora_local().date() + timedelta(days=1)
+    missas = sorted(
+        (missa for missa in store.all(Missa) if missa.data_hora.date() == amanha),
+        key=lambda missa: missa.data_hora,
+    )
+    if not missas:
+        return {'enviado': False, 'motivo': f'Nenhuma missa em {amanha:%d/%m/%Y}.'}
+
+    store.all(Escala)
+    store.all(Coroinha)
+    store.all(Ajudante)
+    conflitos_escalas, conflitos_ajudantes, _ = calcular_conflitos(missas)
+    link = request.url_root.rstrip('/') + url_for('escalas', data_inicio=amanha.isoformat(), data_fim=amanha.isoformat())
+    assunto, texto = lembretes.montar_lembrete(
+        amanha, missas, MOLDES_LITURGICOS, conflitos_escalas, conflitos_ajudantes, link=link,
+    )
+    if request.args.get('previa') == '1':
+        return Response(f'{assunto}\n\n{texto}', mimetype='text/plain; charset=utf-8')
+
+    config = lembretes.config_email()
+    if config is None:
+        abort(503, description='Configure EMAIL_REMETENTE, EMAIL_SENHA_APP e EMAIL_DESTINATARIOS para enviar o lembrete.')
+    lembretes.enviar_email(assunto, texto, config)
+    return {'enviado': True, 'missas': len(missas), 'destinatarios': len(config['destinatarios'])}
 
 
 @app.route('/escalas')

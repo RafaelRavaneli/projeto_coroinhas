@@ -62,3 +62,20 @@ O script grava cópias verificadas em `backups/`, diretório ignorado pelo Git. 
 ## Migração legada
 
 `migrar.py` migra `instance/antigo.db` para `instance/paroquia.db`. Pare a aplicação e faça backup antes de migrar. O destino precisa estar vazio. O script cancela a operação se encontrar dados no destino, esquema incompleto ou origem ausente. Não execute sobre o banco atual, que já contém dados.
+
+## Lembrete diário por e-mail
+
+Todo dia por volta das 18h (horário de Brasília), a Vercel chama `/tarefas/lembrete-diario`, que envia para a coordenação um e-mail com a escala do dia seguinte: responsável e coroinhas de cada missa, vagas em aberto, conflitos com restrições e missas sem escala. Se não houver missa no dia seguinte, nada é enviado. O agendamento está em `vercel.json` (`crons`, 21h UTC) e só roda nos deploys de produção.
+
+Configure na Vercel, em **Production**:
+
+- `CRON_SECRET`: segredo longo e aleatório. A Vercel o envia sozinha no cabeçalho `Authorization` e a rota recusa chamadas sem ele.
+- `EMAIL_REMETENTE` e `EMAIL_SENHA_APP`: conta que envia. No Gmail, ative a verificação em duas etapas e crie uma **senha de app** (Conta Google → Segurança → Senhas de app). Não use a senha normal da conta.
+- `EMAIL_DESTINATARIOS`: quem recebe, separado por vírgula.
+- Opcionais: `EMAIL_SMTP_HOST` e `EMAIL_SMTP_PORTA` (padrão `smtp.gmail.com` e `465`).
+
+Para conferir o texto sem enviar, chame a rota com `?previa=1` e o mesmo cabeçalho:
+
+```powershell
+Invoke-RestMethod "https://projeto-coroinhas.vercel.app/tarefas/lembrete-diario?previa=1" -Headers @{ Authorization = "Bearer $env:CRON_SECRET" }
+```
