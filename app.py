@@ -17,6 +17,15 @@ from conflitos import (
     motivos_conflito_coroinha,
 )
 
+# Desenvolvimento local: lê o arquivo .env (fora do Git), se existir. Variáveis já
+# definidas no ambiente (como na Vercel) têm prioridade e não são sobrescritas.
+try:
+    from dotenv import load_dotenv
+except ImportError:  # pragma: no cover - python-dotenv está no requirements.txt
+    load_dotenv = None
+if load_dotenv:
+    load_dotenv(os.path.join(os.path.dirname(os.path.abspath(__file__)), '.env'))
+
 app = Flask(__name__)
 app.config['SECRET_KEY'] = os.environ.get('FLASK_SECRET_KEY') or secrets.token_hex(32)
 app.config['SESSION_COOKIE_HTTPONLY'] = True

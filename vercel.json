@@ -1,0 +1,9 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "framework": "flask",
+  "functions": {
+    "app.py": {
+      "excludeFiles": "{.venv/**,venv/**,tests/**,docs/**,instance/**,backups/**,.claude/**,.github/**,.git/**,.vercel/**,.env,.env.*,*.db,*.sqlite,*.sqlite3,projeto-coroinhas-*.json,**/__pycache__/**,migrar.py,migrar_firestore.py,backup_db.py}"
+    }
+  }
+}
