@@ -15,8 +15,10 @@ __pycache__/
 *.pyo
 *.pyd
 
-# Variáveis de Ambiente
+# Variáveis de Ambiente (o modelo .env.example vai para o Git)
 .env
+.env.*
+!.env.example
 
 # Credenciais Firebase
 projeto-coroinhas-cdaa044fc83c.json
